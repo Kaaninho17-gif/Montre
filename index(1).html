@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2f63">
+<title>MontreSanté · Appli Bluetooth</title>
+<link rel="icon" href="data:,">
+<style>
+/* Appli téléphone de la montre (v5.1) : reçoit la montre en Bluetooth (Web Bluetooth).
+   iPhone : ouvrir cette page dans l'appli Bluefy. Android : Chrome.
+   La page doit être hébergée en https:// (GitHub Pages, Firebase Hosting…). */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1016);--panel:light-dark(#f1f5f9,#121a23);--ink:light-dark(#0c1824,#e8eef4);--mute:light-dark(#4f5e72,#9aa9ba);--line:light-dark(#d5dde7,#27323e);--grille:light-dark(#e6ecf2,#1d2732);--bleu:light-dark(#0a4fa8,#6ea8ff);--nuit:light-dark(#0b2f63,#0d2342);--serie:light-dark(#257de0,#338ced);--rouge:light-dark(#b8102b,#ff6b79);--rouge-fond:light-dark(#a50e26,#5a0f1b);--ambre:light-dark(#8a4b00,#ffb547);--ambre-fond:light-dark(#fff1dc,#33240c);--calme-fond:light-dark(#e7f0fc,#13243b);--vert:light-dark(#0f6b3a,#5fd39a)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}h2{font-size:21px}h3{font-size:16px}
+p{margin:0}.mute{color:var(--mute)}.petit{font-size:15px}.num{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+.zone{padding:16px max(4vw,14px)}.wrap{max-width:720px;margin:0 auto;display:grid;gap:14px}
+button,.bouton{font:inherit;font-size:16px;color:inherit;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:700;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}
+button.primaire,.bouton.primaire{background:var(--bleu);border-color:var(--bleu);color:light-dark(#fff,#04122a)}
+button:disabled,.bouton[aria-disabled=true]{opacity:.55;cursor:default;pointer-events:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--serie);outline-offset:2px}
+input[type=text],input[type=tel]{font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+label.champ{display:grid;gap:4px;font-size:15px;color:var(--mute);font-weight:700}
+.rang{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.carte{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.tete{background:var(--nuit);color:#fff;padding:calc(12px + env(safe-area-inset-top)) max(4vw,14px) 12px}
+.tete-in{max-width:720px;margin:0 auto;display:flex;gap:10px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.marque{font-size:22px;font-weight:700}.sous{color:#c9d8ee;font-size:14px}
+.pastille{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.12);font-size:15px;white-space:nowrap}
+.pastille::before{content:"";width:9px;height:9px;border-radius:50%;background:#9aa9ba}
+.pastille.ok::before{background:#5fe0a0}.pastille.attente::before{background:#ffd28a}
+.pastille.ko{background:#ffd28a;color:#1d1300}.pastille.ko::before{background:#8a4b00}
+
+.accueil h1{font-size:clamp(28px,7vw,38px);margin:6px 0 4px}
+.gros{min-height:60px;font-size:19px;width:100%}
+.avert{background:var(--ambre-fond);color:var(--ambre);border-radius:12px;padding:12px 14px;font-weight:700}
+.avert p+p{margin-top:6px;font-weight:400}
+.etapes{margin:0;padding-left:22px;display:grid;gap:6px}
+.erreur{color:var(--rouge);font-weight:700;min-height:1.5em}
+
+.bandeau{border-radius:16px;padding:16px;display:grid;gap:8px}
+.bandeau.calme{background:var(--calme-fond)}
+.bandeau.calme .titre-etat::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--vert);margin-right:9px;vertical-align:2px}
+.bandeau.alerte{background:var(--rouge-fond);color:#fff}
+.bandeau.alerte .mute{color:#ffd9de}
+.bandeau.alerte button{background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
+.bandeau.alerte button.primaire{background:#fff;color:#7a0a1c;border-color:#fff}
+.bandeau.alerte input{background:rgba(255,255,255,.95);color:#1a0006;border-color:#fff}
+.bandeau.alerte label.champ{color:#ffd9de}
+.bandeau.info{background:var(--ambre-fond);color:var(--ambre)}
+.titre-etat{font-size:22px;font-weight:700}
+.compte{font-size:44px;font-weight:700;line-height:1}
+.demo-tag{display:inline-block;background:rgba(127,127,127,.25);border-radius:8px;padding:2px 8px;font-size:14px;font-weight:700;margin-left:6px;vertical-align:3px}
+.bandeau.alerte.vive{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{filter:brightness(1.25)}}
+
+/* Panneau secours */
+.secours{border:2px solid var(--rouge);background:var(--bg);border-radius:16px;padding:16px;display:grid;gap:10px}
+.secours h2{color:var(--rouge)}
+.bouton.appel{background:light-dark(#b8102b,#c81d35);border-color:light-dark(#b8102b,#c81d35);color:#fff;min-height:58px;font-size:18px;width:100%}
+.bouton.sms{width:100%}
+.resume-vital{font-size:16px;font-weight:700}
+.garde{background:var(--ambre-fond);color:var(--ambre);border-radius:10px;padding:8px 12px;font-size:15px;font-weight:700}
+
+.mode{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.mode .nom-mode{font-weight:700;font-size:18px}
+.mode.sim{background:light-dark(#efe9ff,#211a38);border-color:light-dark(#c9b9f5,#3d3166)}
+
+.grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tuile{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:2px;align-content:start}
+.tuile.large{grid-column:1/-1}
+.etiq{font-size:14px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.valeur{font-size:44px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+.valeur small{font-size:18px;font-weight:700;margin-left:4px;color:var(--mute)}
+.valeur.moyenne{font-size:32px}
+.coeur-ligne{display:flex;align-items:center;gap:14px}
+.coeur{width:46px;height:42px;flex:none;color:var(--rouge)}
+.coeur.bat{animation:bat var(--periode,1s) ease-in-out infinite}
+@keyframes bat{0%,40%,100%{transform:scale(1)}12%{transform:scale(1.18)}24%{transform:scale(1.05)}}
+.hors{color:var(--rouge)}
+.jauge{position:relative;height:12px;border-radius:6px;background:var(--grille);margin-top:10px}
+.jauge>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--serie)}
+.jauge>b{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}
+.jauge-leg{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:6px}
+
+.courbe{position:relative}
+.courbe svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.infobulle{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:4px 8px;font-size:14px;font-weight:700;white-space:nowrap;transform:translateX(-50%)}
+
+.journal{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px;max-height:260px;overflow:auto}
+.journal li{display:flex;gap:10px}.journal time{color:var(--mute);flex:none;font-variant-numeric:tabular-nums}
+.fige{background:var(--ambre-fond);color:var(--ambre);border-radius:12px;padding:10px 14px;font-weight:700}
+.case{display:flex;gap:10px;align-items:flex-start;font-size:15px}
+.case input{width:22px;height:22px;flex:none;margin-top:1px}
+details.carte summary{cursor:pointer;font-weight:700;font-size:18px;list-style-position:inside}
+</style>
+</head>
+<body>
+
+<header class="tete">
+  <div class="tete-in">
+    <div><p class="marque">MontreSanté</p><p class="sous">Appli téléphone · Bluetooth</p></div>
+    <span id="pastille" class="pastille" role="status">Montre non connectée</span>
+  </div>
+</header>
+
+<!-- ===================== ÉCRAN 1 : CONNEXION ===================== -->
+<section id="ecran-accueil" class="zone accueil">
+  <div class="wrap">
+    <div>
+      <h1>La montre sur votre téléphone, et les secours à portée de main.</h1>
+      <p class="mute">Pouls, oxygène, températures et accélération reçus en direct par Bluetooth. Pendant une alerte, l'appli sonne et vous aide à appeler les secours ou à prévenir un proche.</p>
+    </div>
+
+    <div id="pas-de-bt" class="avert" hidden>
+      <p>Ce navigateur ne gère pas le Bluetooth web.</p>
+      <p><strong>iPhone :</strong> installez l'appli gratuite <strong>Bluefy</strong> (App Store) et ouvrez cette même adresse dedans. Safari et Chrome sur iPhone ne peuvent pas se connecter à la montre.</p>
+      <p><strong>Android :</strong> ouvrez la page dans <strong>Chrome</strong>, Bluetooth et localisation activés.</p>
+    </div>
+    <div id="pas-https" class="avert" hidden>
+      <p>La page doit être ouverte en https:// (par exemple depuis GitHub Pages) pour accéder au Bluetooth.</p>
+    </div>
+
+    <button id="btn-connecter" class="primaire gros">Se connecter à la montre</button>
+    <p id="erreur-connexion" class="erreur" role="alert"></p>
+
+    <div class="carte">
+      <h3>Avant de vous connecter</h3>
+      <ol class="etapes">
+        <li>Allumez la montre et attendez l'écran du pouls (environ 5 s).</li>
+        <li>Restez à quelques mètres de la montre.</li>
+        <li>Appuyez sur « Se connecter », puis choisissez <strong>MontreSante</strong> (ou <strong>Montre</strong>).</li>
+        <li>Remplissez une fois les <strong>contacts d'urgence</strong> (plus bas, après connexion).</li>
+      </ol>
+      <p class="petit mute">Un seul téléphone à la fois en Bluetooth (fermez nRF Connect). Les autres peuvent suivre la montre par son Wi-Fi « MontreSante », à l'adresse http://192.168.4.1.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ÉCRAN 2 : EN DIRECT ===================== -->
+<main id="ecran-direct" class="zone" hidden>
+  <div class="wrap">
+
+    <section id="bandeau" class="bandeau calme" aria-live="assertive">
+      <p class="titre-etat" id="titre-etat">Tout va bien</p>
+      <p id="detail-etat" class="mute">Aucune alerte en cours.</p>
+      <p id="compte" class="compte num" hidden></p>
+      <div id="actions-alerte" hidden>
+        <label class="champ">Votre prénom (affiché sur la montre)<input id="nom" type="text" maxlength="24" autocomplete="given-name" placeholder="Facultatif"></label>
+        <div class="rang" style="margin-top:10px">
+          <button id="btn-ack" class="primaire">Je prends en charge</button>
+          <button id="btn-son">Couper le son</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Secours : visible pendant une alerte -->
+    <section id="secours" class="secours" hidden aria-labelledby="titre-secours">
+      <h2 id="titre-secours">Prévenir les secours</h2>
+      <p id="secours-contexte" class="petit"></p>
+      <p id="resume-vital" class="resume-vital"></p>
+      <p id="garde" class="garde" hidden></p>
+      <a id="btn-appel" class="bouton appel" href="#" aria-disabled="true">Appeler les secours</a>
+      <a id="btn-sms" class="bouton sms" href="#" aria-disabled="true">Envoyer un SMS au proche</a>
+      <p id="position" class="petit mute">Position : recherche…</p>
+      <p class="petit mute">Le téléphone vous demande toujours de confirmer l'appel : rien ne part sans vous.</p>
+    </section>
+
+    <p id="fige" class="fige" role="status" hidden></p>
+
+    <section id="carte-mode" class="carte mode">
+      <div>
+        <p class="etiq">Source du pouls</p>
+        <p class="nom-mode" id="nom-mode">--</p>
+        <p class="petit mute" id="detail-mode">&nbsp;</p>
+      </div>
+      <button id="btn-mode">Passer en simulation</button>
+      <p id="msg-mode" class="petit" role="status" hidden></p>
+    </section>
+
+    <section class="grille" aria-label="Mesures en direct">
+      <div class="tuile large">
+        <p class="etiq">Pouls</p>
+        <div class="coeur-ligne">
+          <svg class="coeur" id="coeur" viewBox="0 0 24 22" aria-hidden="true"><path fill="currentColor" d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z"/></svg>
+          <p class="valeur" id="v-bpm">--<small>bpm</small></p>
+        </div>
+        <p class="petit mute" id="d-bpm">&nbsp;</p>
+      </div>
+      <div class="tuile">
+        <p class="etiq">Oxygène SpO₂</p>
+        <p class="valeur moyenne" id="v-spo2">--</p>
+        <p class="petit mute" id="d-spo2">&nbsp;</p>
+      </div>
+      <div class="tuile">
+        <p class="etiq">Peau</p>
+        <p class="valeur moyenne" id="v-peau">--</p>
+        <p class="petit mute">Sonde DS18B20</p>
+      </div>
+      <div class="tuile">
+        <p class="etiq">Air</p>
+        <p class="valeur moyenne" id="v-air">--</p>
+        <p class="petit mute" id="v-hum">Humidité --</p>
+      </div>
+      <div class="tuile">
+        <p class="etiq">Accélération</p>
+        <p class="valeur moyenne" id="v-g">--</p>
+        <p class="petit mute">1 g = au repos</p>
+      </div>
+      <div class="tuile large">
+        <p class="etiq">Détection de chute</p>
+        <div class="jauge" aria-hidden="true"><i id="jauge-g" style="width:0"></i><b id="jauge-seuil" style="left:87.5%"></b></div>
+        <div class="jauge-leg"><span>0 g</span><span id="leg-seuil">seuil --</span><span>4 g</span></div>
+        <p class="petit mute" id="d-chute">&nbsp;</p>
+      </div>
+    </section>
+
+    <section class="carte">
+      <h2>Pouls, 2 dernières minutes</h2>
+      <div class="courbe" id="courbe">
+        <svg id="svg-courbe" viewBox="0 0 340 200" role="img" aria-labelledby="resume-courbe"></svg>
+        <div id="infobulle" class="infobulle" hidden></div>
+      </div>
+      <p id="resume-courbe" class="petit mute">En attente de mesures.</p>
+    </section>
+
+    <details id="carte-contacts" class="carte">
+      <summary>Contacts d'urgence</summary>
+      <p class="petit mute">Gardés seulement sur ce téléphone.</p>
+      <label class="champ">Numéro des secours<input id="c-secours" type="tel" inputmode="tel" value="112"></label>
+      <p class="petit mute">112 : urgences dans toute l'Europe. En France : 15 (SAMU), 18 (pompiers).</p>
+      <label class="champ">Prénom du proche<input id="c-proche-nom" type="text" maxlength="30" placeholder="ex. Marie"></label>
+      <label class="champ">Numéro du proche (SMS)<input id="c-proche" type="tel" inputmode="tel" placeholder="ex. 06 12 34 56 78"></label>
+      <label class="champ">Numéro de test pour les démonstrations<input id="c-test" type="tel" inputmode="tel" placeholder="ex. votre propre numéro"></label>
+      <label class="case"><input id="c-protection" type="checkbox" checked><span><strong>Protection démo :</strong> ne jamais composer le numéro des secours. Les appels vont au numéro de test. À laisser cochée en classe.</span></label>
+    </details>
+
+    <section class="carte">
+      <h2>Journal de cette session</h2>
+      <ul class="journal" id="journal"></ul>
+    </section>
+
+    <section class="carte">
+      <h2>Liaison</h2>
+      <p class="petit">Bluetooth : <strong id="l-ble">--</strong> · Alertes depuis l'allumage de la montre : <strong id="l-num">--</strong></p>
+      <p class="petit mute">Prototype pédagogique, pas un dispositif médical. Une vraie montre passerait aussi par un cloud pour prévenir les proches même quand ce téléphone est loin.</p>
+    </section>
+
+    <button id="btn-deconnecter">Se déconnecter de la montre</button>
+  </div>
+</main>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------------------
+// Identifiants du service Bluetooth de la montre (identiques au firmware v5.1)
+// ---------------------------------------------------------------------------
+const UUID_SERVICE  = '4d530001-6d6f-6e74-7265-73616e746500';
+const UUID_ETAT     = '4d530002-6d6f-6e74-7265-73616e746500';   // lecture + notifications (JSON)
+const UUID_COMMANDE = '4d530003-6d6f-6e74-7265-73616e746500';   // écriture : ACK:Prénom, SIM, CAPTEUR, MODE
+
+const ETATS_ALERTE = ['ALARME_EN_COURS', 'ALERTE_A_TRANSMETTRE', 'ALERTE_TRANSMISE'];
+const FENETRE_COURBE_MS = 120000;
+const LIB_CAUSE = { SOS_MANUEL: 'SOS (bouton)', CHUTE: 'Chute', BPM_BAS: 'Pouls trop bas', BPM_HAUT: 'Pouls trop haut' };
+
+const $ = id => document.getElementById(id);
+const fr1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fr2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nombre = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+const hm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const estIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+let appareil = null, carEtat = null, carCmd = null;
+let connexionVoulue = false, modeTest = false;
+let dernier = null, tDerniereTrame = 0;
+let points = [];                  // {t, b, m}
+let sonCoupePour = -1, ackEnvoyePour = -1, demandeMode = null, verrouEcran = null;
+let alerte = null;                // alerte en cours : {n, debut, demo, cause}
+let position = null;              // {lat, lon, precision}
+
+// ---------------------------------------------------------------------------
+// Bluetooth
+// ---------------------------------------------------------------------------
+let fileGatt = Promise.resolve();   // une opération GATT à la fois
+function enFile(op) { const p = fileGatt.then(op); fileGatt = p.catch(() => {}); return p; }
+
+function verifierSupport() {
+  const ok = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  $('pas-de-bt').hidden = ok;
+  $('pas-https').hidden = !(ok && !window.isSecureContext);
+  $('btn-connecter').disabled = !ok || !window.isSecureContext;
+}
+
+async function connecter() {
+  $('erreur-connexion').textContent = '';
+  debloquerSon();
+  try {
+    appareil = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [UUID_SERVICE] }, { namePrefix: 'Montre' }],
+      optionalServices: [UUID_SERVICE]
+    });
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') return;          // liste fermée sans choisir
+    $('erreur-connexion').textContent = 'Bluetooth indisponible : ' + (e && e.message ? e.message : e);
+    return;
+  }
+  connexionVoulue = true;
+  appareil.addEventListener('gattserverdisconnected', surDeconnexion);
+  pastille('attente', 'Connexion…');
+  try { await ouvrirGatt(); }
+  catch (e) {
+    $('erreur-connexion').textContent = 'Connexion impossible : ' + (e && e.message ? e.message : e)
+      + '. Vérifiez que la montre est allumée et qu\'aucun autre téléphone n\'y est connecté en Bluetooth.';
+    connexionVoulue = false;
+    pastille('', 'Montre non connectée');
+  }
+}
+
+async function ouvrirGatt() {
+  const serveur = await appareil.gatt.connect();
+  const service = await serveur.getPrimaryService(UUID_SERVICE);
+  carEtat = await service.getCharacteristic(UUID_ETAT);
+  carCmd  = await service.getCharacteristic(UUID_COMMANDE);
+  carEtat.removeEventListener('characteristicvaluechanged', surNotification);
+  carEtat.addEventListener('characteristicvaluechanged', surNotification);
+  await carEtat.startNotifications();
+  afficherConnecte(appareil.name || 'MontreSante');
+  journal('Connecté à ' + (appareil.name || 'la montre'));
+  await lireEtat();
+}
+
+function surDeconnexion() {
+  carEtat = carCmd = null;
+  $('l-ble').textContent = 'reconnexion…';
+  if (!connexionVoulue) return;
+  journal('Liaison Bluetooth perdue : reconnexion…');
+  pastille('ko', 'Reconnexion…');
+  reconnecter(1000);
+}
+
+async function reconnecter(attente) {
+  await new Promise(r => setTimeout(r, attente));
+  if (!connexionVoulue || !appareil) return;
+  try { await ouvrirGatt(); } catch (e) { reconnecter(Math.min(attente * 2, 10000)); }
+}
+
+function deconnecter() {
+  connexionVoulue = false;
+  if (appareil && appareil.gatt && appareil.gatt.connected) appareil.gatt.disconnect();
+  appareil = carEtat = carCmd = null;
+  arreterSon(); libererEcran();
+  $('ecran-direct').hidden = true;
+  $('ecran-accueil').hidden = false;
+  pastille('', 'Montre non connectée');
+}
+
+// Une notification peut arriver tronquée si le téléphone a négocié un petit
+// paquet Bluetooth : on relit alors la valeur complète.
+function surNotification(ev) { if (!traiterOctets(ev.target.value)) lireEtat(); }
+
+async function lireEtat() {
+  if (!carEtat) return;
+  try { traiterOctets(await enFile(() => carEtat.readValue())); } catch (e) {}
+}
+
+function traiterOctets(dv) {
+  let o;
+  try { o = JSON.parse(new TextDecoder().decode(dv)); } catch (e) { return false; }
+  traiterEtat(o);
+  return true;
+}
+
+async function envoyer(commande) {
+  if (modeTest) { montreTest.commandes.push(commande); return true; }
+  if (!carCmd) return false;
+  const octets = new TextEncoder().encode(commande);
+  try {
+    await enFile(() => carCmd.writeValueWithResponse ? carCmd.writeValueWithResponse(octets) : carCmd.writeValue(octets));
+    return true;
+  } catch (e) {
+    journal('Commande non envoyée : ' + (e && e.message ? e.message : e));
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Mesures et alertes
+// ---------------------------------------------------------------------------
+function pastille(classe, texte) { const p = $('pastille'); p.className = 'pastille ' + classe; p.textContent = texte; }
+
+function afficherConnecte(nom) {
+  $('ecran-accueil').hidden = true;
+  $('ecran-direct').hidden = false;
+  pastille('ok', 'Connectée · ' + nom);
+  $('l-ble').textContent = 'connecté';
+  garderEcran();
+}
+
+function libelleCause(c) { return (!c || c === 'AUCUNE') ? '' : c.split('+').map(x => LIB_CAUSE[x] || x).join(' + '); }
+
+function traiterEtat(o) {
+  const avant = dernier;
+  dernier = o;
+  tDerniereTrame = Date.now();
+  $('fige').hidden = true;
+
+  const sim = o.m === 1;
+  const b = nombre(o.b), spo2 = nombre(o.o), tp = nombre(o.tp), ta = nombre(o.ta), h = nombre(o.h), g = nombre(o.g);
+  const seuil = nombre(o.x), immobile = nombre(o.y);
+
+  const bpmOk = b !== null && b > 0;
+  $('v-bpm').innerHTML = (bpmOk ? b : '--') + '<small>bpm</small>';
+  $('v-bpm').classList.toggle('hors', bpmOk && (b < 50 || b > 120));
+  $('coeur').classList.toggle('bat', bpmOk);
+  if (bpmOk) $('coeur').style.setProperty('--periode', (60 / b).toFixed(2) + 's');
+  $('d-bpm').textContent = sim
+    ? 'Simulé : tournez le potentiomètre (30 à 180 bpm). Alerte sous 50 ou au-dessus de 120 bpm pendant 4 s.'
+    : (bpmOk ? 'Alerte si le pouls reste sous 50 ou au-dessus de 120 bpm pendant 4 s.' : 'Posez le doigt sur le capteur cardiaque.');
+  if (sim) { $('v-spo2').textContent = '--'; $('d-spo2').textContent = 'Non mesurée en simulation'; }
+  else { $('v-spo2').textContent = (spo2 !== null && spo2 > 0) ? spo2 + ' %' : '--'; $('d-spo2').textContent = 'Oxymètre MAX30102'; }
+  $('v-peau').textContent = tp !== null ? fr1.format(tp) + ' °C' : '--';
+  $('v-air').textContent = ta !== null ? fr1.format(ta) + ' °C' : '--';
+  $('v-hum').textContent = 'Humidité ' + (h !== null ? Math.round(h) + ' %' : '--');
+  $('v-g').textContent = g !== null ? fr2.format(g) + ' g' : '--';
+  $('jauge-g').style.width = (g !== null ? Math.min(g / 4, 1) * 100 : 0) + '%';
+  if (seuil !== null) {
+    $('jauge-seuil').style.left = Math.min(seuil / 4, 1) * 100 + '%';
+    $('leg-seuil').textContent = 'seuil ' + fr1.format(seuil) + ' g';
+    $('d-chute').textContent = sim
+      ? `Profil démonstration : secousse au-dessus de ${fr1.format(seuil)} g, puis ${fr1.format(immobile)} s sans bouger.`
+      : `Chute = chute libre, impact au-dessus de ${fr1.format(seuil)} g, puis ${fr1.format(immobile)} s immobile et basculée.`;
+  }
+  afficherMode(o, sim, seuil);
+  $('l-num').textContent = String(o.n || 0);
+
+  points.push({ t: tDerniereTrame, b: bpmOk ? b : null, m: sim });
+  points = points.filter(p => tDerniereTrame - p.t <= FENETRE_COURBE_MS);
+  dessinerCourbe();
+
+  // Suivi de l'alerte en cours (sa nature « démo » est fixée à son début)
+  const enAlerte = ETATS_ALERTE.includes(o.e);
+  if (enAlerte && (!alerte || alerte.n !== o.n)) {
+    alerte = { n: o.n, debut: Date.now(), demo: sim, cause: libelleCause(o.c) };
+    chercherPosition();
+  }
+  if (alerte && o.n === alerte.n && libelleCause(o.c)) alerte.cause = libelleCause(o.c);
+  afficherAlerte(o, sim);
+  afficherSecours(o);
+
+  if (avant) {
+    if (avant.e !== o.e) journal(phraseEtat(o));
+    if (avant.m !== o.m) journal(sim ? 'Mode simulation (potentiomètre)' : 'Mode capteur (oxymètre)');
+  }
+}
+
+function afficherMode(o, sim, seuil) {
+  const btn = $('btn-mode'), msg = $('msg-mode');
+  $('carte-mode').classList.toggle('sim', sim);
+  $('nom-mode').textContent = sim ? 'Simulation · potentiomètre' : 'Capteur cardiaque';
+  const s = seuil !== null ? fr1.format(seuil) : '--';
+  $('detail-mode').textContent = sim ? `Pouls réglé au potentiomètre · chute très sensible (secousse > ${s} g)`
+                                     : `Oxymètre MAX30102 · détection de chute normale (impact > ${s} g)`;
+  btn.textContent = sim ? 'Repasser sur le capteur' : 'Passer en simulation';
+  const pendantAlerte = o.e !== 'NORMAL';
+  if (demandeMode && demandeMode.cible === sim) { demandeMode = null; msg.hidden = true; }
+  else if (demandeMode && Date.now() - demandeMode.t > 4000) {
+    demandeMode = null; msg.hidden = false;
+    msg.textContent = 'La montre n\'a pas changé de mode. Réessayez, ou utilisez le bouton BOOT de la carte.';
+  }
+  if (pendantAlerte) { msg.hidden = false; msg.textContent = 'Changement de mode impossible pendant une alerte.'; }
+  else if (msg.textContent.startsWith('Changement de mode impossible')) msg.hidden = true;
+  btn.disabled = pendantAlerte || !!demandeMode;
+}
+
+async function basculerMode() {
+  if (!dernier || dernier.e !== 'NORMAL') return;
+  const cible = dernier.m !== 1;
+  demandeMode = { cible, t: Date.now() };
+  $('btn-mode').disabled = true;
+  $('msg-mode').hidden = false;
+  $('msg-mode').textContent = 'Changement demandé…';
+  if (!await envoyer(cible ? 'SIM' : 'CAPTEUR')) { demandeMode = null; $('btn-mode').disabled = false; $('msg-mode').textContent = 'Envoi impossible.'; }
+}
+
+function phraseEtat(o) {
+  const cause = libelleCause(o.c);
+  switch (o.e) {
+    case 'NORMAL': return 'Retour à la normale';
+    case 'ALARME_EN_COURS': return 'Alarme sur la montre' + (cause ? ' : ' + cause : '');
+    case 'ALARME_ANNULEE': return 'Alarme annulée par la personne';
+    case 'ALERTE_A_TRANSMETTRE': return 'Envoi de l\'alerte' + (cause ? ' : ' + cause : '');
+    case 'ALERTE_TRANSMISE': return 'Alerte reçue : la personne n\'a pas annulé';
+    case 'ALERTE_CONFIRMEE': return 'Alerte prise en charge';
+  }
+  return o.e;
+}
+
+let etaitEnAlerte = false;
+function afficherAlerte(o, sim) {
+  const enAlerte = ETATS_ALERTE.includes(o.e);
+  const cause = libelleCause(o.c);
+  let classe = 'calme', titre = 'Tout va bien', detail = 'Aucune alerte en cours.', compte = '';
+  switch (o.e) {
+    case 'ALARME_EN_COURS':
+      classe = 'alerte vive'; titre = cause || 'Alarme';
+      detail = 'La montre sonne. La personne peut annuler en maintenant son bouton 3 s. Sinon, l\'alerte est confirmée dans :';
+      compte = (o.r || 0) + ' s';
+      break;
+    case 'ALERTE_A_TRANSMETTRE':
+    case 'ALERTE_TRANSMISE':
+      classe = 'alerte'; titre = cause || 'Alerte';
+      detail = 'La personne n\'a pas annulé l\'alarme. Allez la voir si vous êtes à côté, sinon prévenez les secours ci-dessous.';
+      break;
+    case 'ALERTE_CONFIRMEE':
+      classe = 'info'; titre = 'Alerte prise en charge';
+      detail = ackEnvoyePour === o.n ? 'Par vous, depuis ce téléphone.' : 'Quelqu\'un s\'occupe de la personne.';
+      break;
+    case 'ALARME_ANNULEE':
+      classe = 'info'; titre = 'Alarme annulée';
+      detail = 'La personne a annulé l\'alarme elle-même.';
+      break;
+  }
+  $('bandeau').className = 'bandeau ' + classe;
+  const t = $('titre-etat');
+  t.textContent = titre;
+  const demo = alerte && alerte.n === o.n ? alerte.demo : sim;
+  if (demo && o.e !== 'NORMAL') { const s = document.createElement('span'); s.className = 'demo-tag'; s.textContent = 'DÉMO'; t.append(s); }
+  $('detail-etat').textContent = detail;
+  $('compte').hidden = !compte;
+  $('compte').textContent = compte;
+
+  $('actions-alerte').hidden = !enAlerte;
+  const ackEnvoye = ackEnvoyePour === o.n;
+  $('btn-ack').disabled = ackEnvoye;
+  $('btn-ack').textContent = ackEnvoye ? 'Prise en charge envoyée…' : 'Je prends en charge';
+  $('btn-son').hidden = sonCoupePour === o.n;
+
+  if (enAlerte && !etaitEnAlerte) window.scrollTo(0, 0);
+  etaitEnAlerte = enAlerte;
+  if (enAlerte && sonCoupePour !== o.n) demarrerSon(); else arreterSon();
+  if (enAlerte && navigator.vibrate) navigator.vibrate([300, 200, 300]);
+}
+
+async function prendreEnCharge() {
+  if (!dernier) return;
+  const nom = $('nom').value.trim().replace(/[\r\n]/g, ' ');
+  garder('nom', nom);
+  ackEnvoyePour = dernier.n;
+  $('btn-ack').disabled = true;
+  $('btn-ack').textContent = 'Prise en charge envoyée…';
+  if (await envoyer(nom ? 'ACK:' + nom : 'ACK')) journal('Prise en charge envoyée' + (nom ? ' (' + nom + ')' : ''));
+  else { ackEnvoyePour = -1; $('btn-ack').disabled = false; $('btn-ack').textContent = 'Réessayer : je prends en charge'; }
+}
+
+// ---------------------------------------------------------------------------
+// Secours : appel et SMS (toujours lancés par un appui de l'utilisateur)
+// ---------------------------------------------------------------------------
+function lire(cle, defaut) { try { const v = localStorage.getItem('ms_' + cle); return v === null ? defaut : v; } catch (e) { return defaut; } }
+function garder(cle, v) { try { localStorage.setItem('ms_' + cle, v); } catch (e) {} }
+const chiffres = v => String(v || '').replace(/[^0-9+]/g, '');
+
+function contacts() {
+  return {
+    secours: chiffres($('c-secours').value) || '112',
+    procheNom: $('c-proche-nom').value.trim(),
+    proche: chiffres($('c-proche').value),
+    test: chiffres($('c-test').value),
+    protection: $('c-protection').checked
+  };
+}
+
+function texteMesures(o) {
+  const m = [];
+  if (o.b > 0) m.push(`pouls ${o.b} bpm${o.m === 1 ? ' (simulé)' : ''}`);
+  if (o.o > 0 && o.m !== 1) m.push(`SpO2 ${o.o} %`);
+  if (nombre(o.tp) !== null) m.push(`temp. peau ${fr1.format(o.tp)} °C`);
+  return m.join(', ');
+}
+
+function texteSms(o, demo) {
+  const lignes = [];
+  lignes.push(`${demo ? '[DÉMO] ' : ''}ALERTE MontreSanté : ${alerte && alerte.cause ? alerte.cause : 'alerte'} à ${hm(alerte ? alerte.debut : Date.now())}.`);
+  lignes.push(o.e === 'ALARME_EN_COURS' ? 'L\'alarme sonne sur la montre.' : 'La personne n\'a pas annulé l\'alarme.');
+  const mes = texteMesures(o);
+  if (mes) lignes.push('Mesures : ' + mes + '.');
+  if (position) lignes.push(`Position : https://maps.google.com/?q=${position.lat.toFixed(5)},${position.lon.toFixed(5)} (à ${Math.round(position.precision)} m près)`);
+  return lignes.join('\n');
+}
+
+function lienSms(numero, texte) { return `sms:${numero}${estIos ? '&' : '?'}body=${encodeURIComponent(texte)}`; }
+
+function activerLien(a, actif, href, libelle) {
+  a.setAttribute('aria-disabled', String(!actif));
+  a.href = actif ? href : '#';
+  a.textContent = libelle;
+}
+
+function afficherSecours(o) {
+  const enAlerte = ETATS_ALERTE.includes(o.e);
+  $('secours').hidden = !enAlerte;
+  if (!enAlerte) return;
+  const c = contacts();
+  const demo = c.protection || (alerte && alerte.demo);
+  $('secours-contexte').textContent = o.e === 'ALARME_EN_COURS'
+    ? 'La personne peut encore annuler sur la montre. Si elle ne répond pas, préparez l\'appel.'
+    : 'L\'alarme n\'a pas été annulée.';
+  $('resume-vital').textContent = (alerte && alerte.cause ? alerte.cause + ' à ' + hm(alerte.debut) : 'Alerte') + (texteMesures(o) ? ' · ' + texteMesures(o) : '');
+
+  // Appel
+  const garde = $('garde');
+  if (demo) {
+    garde.hidden = false;
+    garde.textContent = alerte && alerte.demo
+      ? 'Alerte de démonstration (mode simulation) : le numéro des secours ne sera pas composé.'
+      : 'Protection démo active : le numéro des secours ne sera pas composé.';
+    if (c.test) activerLien($('btn-appel'), true, 'tel:' + c.test, `Démo : appeler le numéro de test`);
+    else activerLien($('btn-appel'), false, '', 'Démo : ajoutez un numéro de test (Contacts d\'urgence)');
+  } else {
+    garde.hidden = true;
+    activerLien($('btn-appel'), true, 'tel:' + c.secours, `Appeler les secours (${c.secours})`);
+  }
+  // SMS au proche
+  const nomProche = c.procheNom || 'au proche';
+  if (c.proche) activerLien($('btn-sms'), true, lienSms(c.proche, texteSms(o, demo)), `Envoyer un SMS ${c.procheNom ? 'à ' + c.procheNom : 'au proche'} (mesures${position ? ' + position' : ''})`);
+  else activerLien($('btn-sms'), false, '', `SMS ${nomProche} : ajoutez son numéro (Contacts d'urgence)`);
+}
+
+function chercherPosition() {
+  if (!navigator.geolocation) { $('position').textContent = 'Position : non disponible sur ce téléphone.'; return; }
+  $('position').textContent = 'Position : recherche…';
+  navigator.geolocation.getCurrentPosition(p => {
+    position = { lat: p.coords.latitude, lon: p.coords.longitude, precision: p.coords.accuracy };
+    $('position').textContent = `Position de ce téléphone jointe au SMS (à ${Math.round(position.precision)} m près).`;
+    if (dernier) afficherSecours(dernier);
+  }, () => {
+    $('position').textContent = 'Position : refusée ou introuvable (autorisez la localisation pour Bluefy dans les Réglages).';
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
+// ---------------------------------------------------------------------------
+// Journal, courbe, son
+// ---------------------------------------------------------------------------
+function journal(texte) {
+  const li = document.createElement('li');
+  const t = document.createElement('time');
+  t.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const s = document.createElement('span'); s.textContent = texte;
+  li.append(t, s);
+  $('journal').prepend(li);
+  while ($('journal').children.length > 60) $('journal').lastChild.remove();
+}
+
+const C = { L: 340, H: 200, g: 36, d: 8, h: 10, b: 28 };
+let echelle = null;
+function dessinerCourbe() {
+  const svg = $('svg-courbe');
+  const mesure = Math.round($('courbe').clientWidth);
+  const largeur = mesure >= 240 ? mesure : (C.L >= 240 ? C.L : 340);
+  if (largeur !== C.L) { C.L = largeur; svg.setAttribute('viewBox', `0 0 ${C.L} ${C.H}`); }
+  const now = Date.now();
+  const vals = points.filter(p => p.b !== null).map(p => p.b);
+  const yMin = Math.min(40, ...vals.map(v => Math.floor((v - 10) / 20) * 20));
+  const yMax = Math.max(140, ...vals.map(v => Math.ceil((v + 10) / 20) * 20));
+  const x = t => C.g + (1 - (now - t) / FENETRE_COURBE_MS) * (C.L - C.g - C.d);
+  const y = v => C.h + (1 - (v - yMin) / (yMax - yMin)) * (C.H - C.h - C.b);
+  echelle = { x, y, now };
+  let s = '';
+  const pas = (yMax - yMin) > 120 ? 40 : 20;
+  for (let v = Math.ceil(yMin / pas) * pas; v <= yMax; v += pas) {
+    s += `<line x1="${C.g}" x2="${C.L - C.d}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grille)"/>`;
+    s += `<text x="${C.g - 8}" y="${y(v) + 5}" text-anchor="end" font-size="14" fill="var(--mute)">${v}</text>`;
+  }
+  for (const v of [50, 120]) {
+    s += `<line x1="${C.g}" x2="${C.L - C.d}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rouge)" stroke-dasharray="4 5" opacity=".6"/>`;
+    s += `<text x="${C.g + 4}" y="${y(v) - 5}" font-size="13" fill="var(--mute)" stroke="var(--panel)" stroke-width="4" paint-order="stroke">seuil ${v}</text>`;
+  }
+  s += `<line x1="${C.g}" x2="${C.L - C.d}" y1="${C.H - C.b}" y2="${C.H - C.b}" stroke="var(--line)"/>`;
+  for (const [sec, lib] of [[120, '−2 min'], [60, '−1 min'], [0, 'maintenant']]) {
+    s += `<text x="${x(now - sec * 1000)}" y="${C.H - 8}" text-anchor="${sec === 120 ? 'start' : sec === 0 ? 'end' : 'middle'}" font-size="14" fill="var(--mute)">${lib}</text>`;
+  }
+  let d = '', ouvert = false;
+  for (const p of points) {
+    if (p.b === null) { ouvert = false; continue; }
+    d += (ouvert ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.b).toFixed(1);
+    ouvert = true;
+  }
+  if (d) s += `<path d="${d}" fill="none" stroke="var(--serie)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const valides = points.filter(p => p.b !== null);
+  if (valides.length) { const p = valides[valides.length - 1]; s += `<circle cx="${x(p.t)}" cy="${y(p.b)}" r="5" fill="var(--serie)" stroke="var(--panel)" stroke-width="2"/>`; }
+  s += `<g id="viseur" visibility="hidden"><line id="viseur-l" y1="${C.h}" y2="${C.H - C.b}" stroke="var(--mute)"/><circle id="viseur-c" r="5" fill="var(--serie)" stroke="var(--panel)" stroke-width="2"/></g>`;
+  svg.innerHTML = s;
+  $('resume-courbe').textContent = vals.length
+    ? `Dernière valeur ${vals[vals.length - 1]} bpm · minimum ${Math.min(...vals)} · maximum ${Math.max(...vals)} sur ${vals.length} mesures.` + (points.some(p => p.m && p.b !== null) ? ' Une partie des valeurs est simulée.' : '')
+    : 'Pas encore de pouls mesuré.';
+}
+function survolCourbe(ev) {
+  if (!echelle || !points.length) return;
+  const svg = $('svg-courbe'), r = svg.getBoundingClientRect();
+  const xs = (ev.clientX - r.left) * C.L / r.width;
+  let meilleur = null, dist = Infinity;
+  for (const p of points) { if (p.b === null) continue; const dd = Math.abs(echelle.x(p.t) - xs); if (dd < dist) { dist = dd; meilleur = p; } }
+  const v = svg.querySelector('#viseur'), bulle = $('infobulle');
+  if (!meilleur || dist > 30) { if (v) v.setAttribute('visibility', 'hidden'); bulle.hidden = true; return; }
+  const px = echelle.x(meilleur.t), py = echelle.y(meilleur.b);
+  v.setAttribute('visibility', 'visible');
+  svg.querySelector('#viseur-l').setAttribute('x1', px); svg.querySelector('#viseur-l').setAttribute('x2', px);
+  svg.querySelector('#viseur-c').setAttribute('cx', px); svg.querySelector('#viseur-c').setAttribute('cy', py);
+  bulle.textContent = `${meilleur.b} bpm · il y a ${Math.round((echelle.now - meilleur.t) / 1000)} s${meilleur.m ? ' · simulé' : ''}`;
+  bulle.hidden = false;
+  bulle.style.left = Math.min(Math.max(px * r.width / C.L, 70), r.width - 70) + 'px';
+  bulle.style.top = Math.max(py * r.height / C.H - 40, 0) + 'px';
+}
+function finSurvol() { const v = $('svg-courbe').querySelector('#viseur'); if (v) v.setAttribute('visibility', 'hidden'); $('infobulle').hidden = true; }
+
+let audio = null, minuterieSon = null;
+function debloquerSon() {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain();
+    g.gain.value = 0; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.05);
+  } catch (e) { audio = null; }
+}
+function bip() {
+  if (!audio) return;
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.type = 'square'; o.frequency.value = 880;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+  g.gain.setValueAtTime(0.25, t + 0.22); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.26);
+}
+function demarrerSon() { if (!minuterieSon) { bip(); minuterieSon = setInterval(bip, 500); } }
+function arreterSon() { if (minuterieSon) { clearInterval(minuterieSon); minuterieSon = null; } }
+function couperSon() { if (dernier) sonCoupePour = dernier.n; arreterSon(); $('btn-son').hidden = true; }
+
+async function garderEcran() {
+  try { if ('wakeLock' in navigator && !verrouEcran) { verrouEcran = await navigator.wakeLock.request('screen'); verrouEcran.addEventListener('release', () => { verrouEcran = null; }); } } catch (e) { verrouEcran = null; }
+}
+function libererEcran() { try { if (verrouEcran) verrouEcran.release(); } catch (e) {} verrouEcran = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (connexionVoulue || modeTest)) garderEcran(); });
+
+// Données figées : plus de trame depuis 4 s alors que la liaison est ouverte
+setInterval(() => {
+  if (!dernier || (!connexionVoulue && !modeTest)) return;
+  const age = Math.round((Date.now() - tDerniereTrame) / 1000);
+  if (age >= 4) { $('fige').hidden = false; $('fige').textContent = `Pas de nouvelle mesure depuis ${age} s (liaison Bluetooth faible ?)`; if (carEtat) lireEtat(); }
+}, 1000);
+
+// ---------------------------------------------------------------------------
+// Démarrage
+// ---------------------------------------------------------------------------
+for (const [id, cle] of [['c-secours', 'secours'], ['c-proche-nom', 'proche_nom'], ['c-proche', 'proche'], ['c-test', 'test']]) {
+  $(id).value = lire(cle, $(id).value);
+  $(id).addEventListener('input', () => { garder(cle, $(id).value); if (dernier) afficherSecours(dernier); });
+}
+$('c-protection').checked = lire('protection', '1') === '1';
+$('c-protection').addEventListener('change', () => { garder('protection', $('c-protection').checked ? '1' : '0'); if (dernier) afficherSecours(dernier); });
+$('nom').value = lire('nom', '');
+if (!lire('proche', '') && !lire('test', '')) $('carte-contacts').open = true;
+
+$('btn-appel').addEventListener('click', ev => {
+  if ($('btn-appel').getAttribute('aria-disabled') === 'true') { ev.preventDefault(); return; }
+  journal('Appel lancé : ' + $('btn-appel').href.replace('tel:', ''));
+});
+$('btn-sms').addEventListener('click', ev => {
+  if ($('btn-sms').getAttribute('aria-disabled') === 'true') { ev.preventDefault(); return; }
+  journal('SMS préparé pour ' + (contacts().procheNom || contacts().proche));
+});
+$('btn-connecter').addEventListener('click', connecter);
+$('btn-deconnecter').addEventListener('click', deconnecter);
+$('btn-ack').addEventListener('click', prendreEnCharge);
+$('btn-son').addEventListener('click', couperSon);
+$('btn-mode').addEventListener('click', basculerMode);
+$('courbe').addEventListener('pointermove', survolCourbe);
+$('courbe').addEventListener('pointerdown', survolCourbe);
+$('courbe').addEventListener('pointerleave', finSurvol);
+window.addEventListener('resize', () => { if (dernier) dessinerCourbe(); });
+verifierSupport();
+
+// Test sans montre (console) : montreTest.activer(); montreTest.trame({e:'NORMAL', b:72, m:1, ...})
+const montreTest = window.montreTest = {
+  commandes: [],
+  activer() { modeTest = true; afficherConnecte('Test'); },
+  trame(o) { traiterEtat(o); },
+  vieillir(ms) { points.forEach(p => p.t -= ms); tDerniereTrame -= ms; }
+};
+</script>
+</body>
+</html>
